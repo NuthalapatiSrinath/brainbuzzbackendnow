@@ -1,17 +1,52 @@
-const LatestCurrentAffair = require('../../models/CurrentAffairs/LatestCurrentAffair');
-const MonthlyCurrentAffair = require('../../models/CurrentAffairs/MonthlyCurrentAffair');
-const cloudinary = require('../../config/cloudinary');
-const SportsCurrentAffair = require('../../models/CurrentAffairs/SportsCurrentAffair');
-const StateCurrentAffair = require('../../models/CurrentAffairs/StateCurrentAffair');
-const InternationalCurrentAffair = require('../../models/CurrentAffairs/InternationalCurrentAffair');
-const PoliticsCurrentAffair = require('../../models/CurrentAffairs/PoliticsCurrentAffair');
-const LocalCurrentAffair = require('../../models/CurrentAffairs/LocalCurrentAffair');
-const Category = require('../../models/Course/Category');
-const SubCategory = require('../../models/Course/SubCategory');
-const Language = require('../../models/Course/Language');
-const CurrentAffair = require('../../models/CurrentAffairs/CurrentAffairBase');
+const LatestCurrentAffair = require("../../models/CurrentAffairs/LatestCurrentAffair");
+const MonthlyCurrentAffair = require("../../models/CurrentAffairs/MonthlyCurrentAffair");
+const cloudinary = require("../../config/cloudinary");
+const SportsCurrentAffair = require("../../models/CurrentAffairs/SportsCurrentAffair");
+const StateCurrentAffair = require("../../models/CurrentAffairs/StateCurrentAffair");
+const InternationalCurrentAffair = require("../../models/CurrentAffairs/InternationalCurrentAffair");
+const PoliticsCurrentAffair = require("../../models/CurrentAffairs/PoliticsCurrentAffair");
+const LocalCurrentAffair = require("../../models/CurrentAffairs/LocalCurrentAffair");
+const Category = require("../../models/Course/Category");
+const SubCategory = require("../../models/Course/SubCategory");
+const Language = require("../../models/Course/Language");
+const CurrentAffair = require("../../models/CurrentAffairs/CurrentAffairBase");
 
-const uploadToCloudinary = (fileBuffer, folder, resourceType = 'image') => {
+// ==================== MISSING HELPERS (REQUIRED) ====================
+
+// Parse "affair" JSON safely from multipart/form-data
+const parseAffairPayload = (req) => {
+  if (!req.body || !req.body.affair) {
+    throw new Error('Missing "affair" field in form-data');
+  }
+
+  if (typeof req.body.affair === "object") {
+    return req.body.affair;
+  }
+
+  try {
+    return JSON.parse(req.body.affair);
+  } catch (err) {
+    throw new Error("Invalid JSON format in affair field");
+  }
+};
+
+// Handle thumbnail upload (used across many controllers)
+const handleThumbnailUpload = async (req, folder) => {
+  if (req.files && req.files.thumbnail && req.files.thumbnail[0]) {
+    const file = req.files.thumbnail[0];
+    const result = await uploadToCloudinary(file.buffer, folder, "image");
+    return result.secure_url;
+  }
+
+  if (req.file) {
+    const result = await uploadToCloudinary(req.file.buffer, folder, "image");
+    return result.secure_url;
+  }
+
+  return null;
+};
+
+const uploadToCloudinary = (fileBuffer, folder, resourceType = "image") => {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       { folder, resource_type: resourceType },
@@ -32,9 +67,9 @@ const uploadToCloudinary = (fileBuffer, folder, resourceType = 'image') => {
 exports.createLatestCurrentAffair = async (req, res) => {
   try {
     if (!req.body.affair) {
-      return res
-        .status(400)
-        .json({ message: 'Current affair data (affair) is required in form-data' });
+      return res.status(400).json({
+        message: "Current affair data (affair) is required in form-data",
+      });
     }
 
     const parsed = JSON.parse(req.body.affair);
@@ -51,7 +86,7 @@ exports.createLatestCurrentAffair = async (req, res) => {
     } = parsed;
 
     if (!heading) {
-      return res.status(400).json({ message: 'CA heading is required' });
+      return res.status(400).json({ message: "CA heading is required" });
     }
 
     let thumbnailUrl;
@@ -59,8 +94,8 @@ exports.createLatestCurrentAffair = async (req, res) => {
       const thumbFile = req.files.thumbnail[0];
       const uploadResult = await uploadToCloudinary(
         thumbFile.buffer,
-        'brainbuzz/current-affairs/latest/thumbnails',
-        'image'
+        "brainbuzz/current-affairs/latest/thumbnails",
+        "image"
       );
       thumbnailUrl = uploadResult.secure_url;
     }
@@ -78,12 +113,14 @@ exports.createLatestCurrentAffair = async (req, res) => {
     });
 
     return res.status(201).json({
-      message: 'Latest current affair created successfully',
+      message: "Latest current affair created successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error creating latest current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error creating latest current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -96,17 +133,19 @@ exports.getLatestCurrentAffairs = async (req, res) => {
     if (subCategory) filter.subCategories = subCategory;
     if (language) filter.languages = language;
     if (date) filter.date = date;
-    if (typeof isActive !== 'undefined') filter.isActive = isActive === 'true';
+    if (typeof isActive !== "undefined") filter.isActive = isActive === "true";
 
     const docs = await LatestCurrentAffair.find(filter)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     return res.status(200).json({ data: docs });
   } catch (error) {
-    console.error('Error fetching latest current affairs:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error fetching latest current affairs:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -115,18 +154,22 @@ exports.getLatestCurrentAffairById = async (req, res) => {
     const { id } = req.params;
 
     const doc = await LatestCurrentAffair.findById(id)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
-      return res.status(404).json({ message: 'Latest current affair not found' });
+      return res
+        .status(404)
+        .json({ message: "Latest current affair not found" });
     }
 
     return res.status(200).json({ data: doc });
   } catch (error) {
-    console.error('Error fetching latest current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error fetching latest current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -135,9 +178,9 @@ exports.updateLatestCurrentAffair = async (req, res) => {
     const { id } = req.params;
 
     if (!req.body.affair) {
-      return res
-        .status(400)
-        .json({ message: 'Current affair data (affair) is required in form-data' });
+      return res.status(400).json({
+        message: "Current affair data (affair) is required in form-data",
+      });
     }
 
     const parsed = JSON.parse(req.body.affair);
@@ -160,16 +203,16 @@ exports.updateLatestCurrentAffair = async (req, res) => {
     if (subCategoryIds) updates.subCategories = subCategoryIds;
     if (languageIds) updates.languages = languageIds;
     if (heading) updates.heading = heading;
-    if (typeof description !== 'undefined') updates.description = description;
-    if (typeof fullContent !== 'undefined') updates.fullContent = fullContent;
-    if (typeof isActive !== 'undefined') updates.isActive = isActive;
+    if (typeof description !== "undefined") updates.description = description;
+    if (typeof fullContent !== "undefined") updates.fullContent = fullContent;
+    if (typeof isActive !== "undefined") updates.isActive = isActive;
 
     if (req.files && req.files.thumbnail && req.files.thumbnail[0]) {
       const thumbFile = req.files.thumbnail[0];
       const uploadResult = await uploadToCloudinary(
         thumbFile.buffer,
-        'brainbuzz/current-affairs/latest/thumbnails',
-        'image'
+        "brainbuzz/current-affairs/latest/thumbnails",
+        "image"
       );
       updates.thumbnailUrl = uploadResult.secure_url;
     }
@@ -178,21 +221,25 @@ exports.updateLatestCurrentAffair = async (req, res) => {
       new: true,
       runValidators: true,
     })
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
-      return res.status(404).json({ message: 'Latest current affair not found' });
+      return res
+        .status(404)
+        .json({ message: "Latest current affair not found" });
     }
 
     return res.status(200).json({
-      message: 'Latest current affair updated successfully',
+      message: "Latest current affair updated successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error updating latest current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error updating latest current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -202,13 +249,19 @@ exports.deleteLatestCurrentAffair = async (req, res) => {
 
     const doc = await LatestCurrentAffair.findByIdAndDelete(id);
     if (!doc) {
-      return res.status(404).json({ message: 'Latest current affair not found' });
+      return res
+        .status(404)
+        .json({ message: "Latest current affair not found" });
     }
 
-    return res.status(200).json({ message: 'Latest current affair deleted successfully' });
+    return res
+      .status(200)
+      .json({ message: "Latest current affair deleted successfully" });
   } catch (error) {
-    console.error('Error deleting latest current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error deleting latest current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -217,9 +270,9 @@ exports.deleteLatestCurrentAffair = async (req, res) => {
 exports.createMonthlyCurrentAffair = async (req, res) => {
   try {
     if (!req.body.affair) {
-      return res
-        .status(400)
-        .json({ message: 'Current affair data (affair) is required in form-data' });
+      return res.status(400).json({
+        message: "Current affair data (affair) is required in form-data",
+      });
     }
 
     const parsed = JSON.parse(req.body.affair);
@@ -237,7 +290,7 @@ exports.createMonthlyCurrentAffair = async (req, res) => {
     } = parsed;
 
     if (!name) {
-      return res.status(400).json({ message: 'CA name is required' });
+      return res.status(400).json({ message: "CA name is required" });
     }
 
     let thumbnailUrl;
@@ -245,8 +298,8 @@ exports.createMonthlyCurrentAffair = async (req, res) => {
       const thumbFile = req.files.thumbnail[0];
       const uploadResult = await uploadToCloudinary(
         thumbFile.buffer,
-        'brainbuzz/current-affairs/monthly/thumbnails',
-        'image'
+        "brainbuzz/current-affairs/monthly/thumbnails",
+        "image"
       );
       thumbnailUrl = uploadResult.secure_url;
     }
@@ -265,12 +318,14 @@ exports.createMonthlyCurrentAffair = async (req, res) => {
     });
 
     return res.status(201).json({
-      message: 'Monthly current affair created successfully',
+      message: "Monthly current affair created successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error creating monthly current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error creating monthly current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -283,17 +338,19 @@ exports.getMonthlyCurrentAffairs = async (req, res) => {
     if (subCategory) filter.subCategories = subCategory;
     if (language) filter.languages = language;
     if (month) filter.month = month;
-    if (typeof isActive !== 'undefined') filter.isActive = isActive === 'true';
+    if (typeof isActive !== "undefined") filter.isActive = isActive === "true";
 
     const docs = await MonthlyCurrentAffair.find(filter)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     return res.status(200).json({ data: docs });
   } catch (error) {
-    console.error('Error fetching monthly current affairs:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error fetching monthly current affairs:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -302,18 +359,22 @@ exports.getMonthlyCurrentAffairById = async (req, res) => {
     const { id } = req.params;
 
     const doc = await MonthlyCurrentAffair.findById(id)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
-      return res.status(404).json({ message: 'Monthly current affair not found' });
+      return res
+        .status(404)
+        .json({ message: "Monthly current affair not found" });
     }
 
     return res.status(200).json({ data: doc });
   } catch (error) {
-    console.error('Error fetching monthly current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error fetching monthly current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -322,9 +383,9 @@ exports.updateMonthlyCurrentAffair = async (req, res) => {
     const { id } = req.params;
 
     if (!req.body.affair) {
-      return res
-        .status(400)
-        .json({ message: 'Current affair data (affair) is required in form-data' });
+      return res.status(400).json({
+        message: "Current affair data (affair) is required in form-data",
+      });
     }
 
     const parsed = JSON.parse(req.body.affair);
@@ -349,16 +410,16 @@ exports.updateMonthlyCurrentAffair = async (req, res) => {
     if (subCategoryIds) updates.subCategories = subCategoryIds;
     if (languageIds) updates.languages = languageIds;
     if (name) updates.name = name;
-    if (typeof description !== 'undefined') updates.description = description;
-    if (typeof fullContent !== 'undefined') updates.fullContent = fullContent;
-    if (typeof isActive !== 'undefined') updates.isActive = isActive;
+    if (typeof description !== "undefined") updates.description = description;
+    if (typeof fullContent !== "undefined") updates.fullContent = fullContent;
+    if (typeof isActive !== "undefined") updates.isActive = isActive;
 
     if (req.files && req.files.thumbnail && req.files.thumbnail[0]) {
       const thumbFile = req.files.thumbnail[0];
       const uploadResult = await uploadToCloudinary(
         thumbFile.buffer,
-        'brainbuzz/current-affairs/monthly/thumbnails',
-        'image'
+        "brainbuzz/current-affairs/monthly/thumbnails",
+        "image"
       );
       updates.thumbnailUrl = uploadResult.secure_url;
     }
@@ -367,21 +428,25 @@ exports.updateMonthlyCurrentAffair = async (req, res) => {
       new: true,
       runValidators: true,
     })
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
-      return res.status(404).json({ message: 'Monthly current affair not found' });
+      return res
+        .status(404)
+        .json({ message: "Monthly current affair not found" });
     }
 
     return res.status(200).json({
-      message: 'Monthly current affair updated successfully',
+      message: "Monthly current affair updated successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error updating monthly current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error updating monthly current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
@@ -391,16 +456,21 @@ exports.deleteMonthlyCurrentAffair = async (req, res) => {
 
     const doc = await MonthlyCurrentAffair.findByIdAndDelete(id);
     if (!doc) {
-      return res.status(404).json({ message: 'Monthly current affair not found' });
+      return res
+        .status(404)
+        .json({ message: "Monthly current affair not found" });
     }
 
-    return res.status(200).json({ message: 'Monthly current affair deleted successfully' });
+    return res
+      .status(200)
+      .json({ message: "Monthly current affair deleted successfully" });
   } catch (error) {
-    console.error('Error deleting monthly current affair:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    console.error("Error deleting monthly current affair:", error);
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
-
 
 // Create new sports current affair
 exports.createSportsCurrentAffair = async (req, res) => {
@@ -411,41 +481,41 @@ exports.createSportsCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     // Required (based on your existing code)
-    const { sport = '', event = '' } = payload;
+    const { sport = "", event = "" } = payload;
     if (!sport || !event) {
       return res.status(400).json({
         success: false,
-        message: 'Both sport and event fields are required',
+        message: "Both sport and event fields are required",
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/sports/thumbnails'
+      "brainbuzz/current-affairs/sports/thumbnails"
     );
     if (thumbnailUrl) payload.thumbnailUrl = thumbnailUrl;
 
-    payload.contentType = 'CURRENT_AFFAIRS';
+    payload.contentType = "CURRENT_AFFAIRS";
     payload.isActive = payload.isActive !== undefined ? payload.isActive : true;
 
     const newSportsAffair = await SportsCurrentAffair.create(payload);
 
     return res.status(201).json({
       success: true,
-      message: 'Sports current affair created successfully',
+      message: "Sports current affair created successfully",
       data: newSportsAffair,
     });
   } catch (error) {
-    console.error('Error creating sports current affair:', error);
+    console.error("Error creating sports current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to create sports current affair',
+      message: "Failed to create sports current affair",
       error: error.message,
     });
   }
@@ -462,21 +532,21 @@ exports.listSportsCurrentAffairs = async (req, res) => {
     if (date) filter.date = date;
 
     const docs = await SportsCurrentAffair.find(filter)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code')
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code")
       .sort({ date: -1 });
 
-    return res.status(200).json({ 
+    return res.status(200).json({
       success: true,
-      data: docs 
+      data: docs,
     });
   } catch (error) {
-    console.error('Error listing sports current affairs:', error);
-    return res.status(500).json({ 
+    console.error("Error listing sports current affairs:", error);
+    return res.status(500).json({
       success: false,
-      message: 'Server error', 
-      error: error.message 
+      message: "Server error",
+      error: error.message,
     });
   }
 };
@@ -488,29 +558,29 @@ exports.getSportsCurrentAffairById = async (req, res) => {
 
     const doc = await SportsCurrentAffair.findOne({
       _id: id,
-      isActive: true
+      isActive: true,
     })
-    .populate('categories', 'name slug')
-    .populate('subCategories', 'name slug')
-    .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
-      return res.status(404).json({ 
+      return res.status(404).json({
         success: false,
-        message: 'Sports current affair not found' 
+        message: "Sports current affair not found",
       });
     }
 
-    return res.status(200).json({ 
+    return res.status(200).json({
       success: true,
-      data: doc 
+      data: doc,
     });
   } catch (error) {
-    console.error('Error fetching sports current affair:', error);
-    return res.status(500).json({ 
+    console.error("Error fetching sports current affair:", error);
+    return res.status(500).json({
       success: false,
-      message: 'Server error', 
-      error: error.message 
+      message: "Server error",
+      error: error.message,
     });
   }
 };
@@ -526,14 +596,14 @@ exports.updateSportsCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/sports/thumbnails'
+      "brainbuzz/current-affairs/sports/thumbnails"
     );
     if (thumbnailUrl) updates.thumbnailUrl = thumbnailUrl;
 
@@ -542,27 +612,27 @@ exports.updateSportsCurrentAffair = async (req, res) => {
       { $set: updates },
       { new: true, runValidators: true }
     )
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!updatedAffair) {
       return res.status(404).json({
         success: false,
-        message: 'Sports current affair not found',
+        message: "Sports current affair not found",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: 'Sports current affair updated successfully',
+      message: "Sports current affair updated successfully",
       data: updatedAffair,
     });
   } catch (error) {
-    console.error('Error updating sports current affair:', error);
+    console.error("Error updating sports current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Error updating sports current affair',
+      message: "Error updating sports current affair",
       error: error.message,
     });
   }
@@ -580,26 +650,25 @@ exports.deleteSportsCurrentAffair = async (req, res) => {
     );
 
     if (!deletedAffair) {
-      return res.status(404).json({ 
+      return res.status(404).json({
         success: false,
-        message: 'Sports current affair not found' 
+        message: "Sports current affair not found",
       });
     }
 
-    return res.status(200).json({ 
+    return res.status(200).json({
       success: true,
-      message: 'Sports current affair deleted successfully' 
+      message: "Sports current affair deleted successfully",
     });
   } catch (error) {
-    console.error('Error deleting sports current affair:', error);
-    return res.status(500).json({ 
+    console.error("Error deleting sports current affair:", error);
+    return res.status(500).json({
       success: false,
-      message: 'Server error', 
-      error: error.message 
+      message: "Server error",
+      error: error.message,
     });
   }
-}
-
+};
 
 // Similar functions for StateCurrentAffair
 
@@ -611,7 +680,7 @@ exports.createStateCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
@@ -619,67 +688,66 @@ exports.createStateCurrentAffair = async (req, res) => {
     if (!payload.state) {
       return res.status(400).json({
         success: false,
-        message: 'State is required',
+        message: "State is required",
       });
     }
     if (!payload.name) {
       return res.status(400).json({
         success: false,
-        message: 'Name is required',
+        message: "Name is required",
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/state/thumbnails'
+      "brainbuzz/current-affairs/state/thumbnails"
     );
     if (thumbnailUrl) payload.thumbnailUrl = thumbnailUrl;
 
-    payload.affairType = 'StateCurrentAffair';
+    payload.affairType = "StateCurrentAffair";
     payload.isActive = payload.isActive !== undefined ? payload.isActive : true;
 
     const newAffair = await StateCurrentAffair.create(payload);
     const populatedAffair = await StateCurrentAffair.findById(newAffair._id)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     return res.status(201).json({
       success: true,
-      message: 'State current affair created successfully',
+      message: "State current affair created successfully",
       data: populatedAffair,
     });
   } catch (error) {
-    console.error('Error creating state current affair:', error);
+    console.error("Error creating state current affair:", error);
 
     if (error.code === 11000) {
       return res.status(400).json({
         success: false,
-        message: 'State current affair with this title already exists',
+        message: "State current affair with this title already exists",
         error: error.message,
       });
     }
 
-    if (error.name === 'ValidationError') {
+    if (error.name === "ValidationError") {
       const errors = {};
       Object.keys(error.errors).forEach((key) => {
         errors[key] = error.errors[key].message;
       });
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
+        message: "Validation failed",
         errors,
       });
     }
 
     return res.status(500).json({
       success: false,
-      message: 'Failed to create state current affair',
+      message: "Failed to create state current affair",
       error: error.message,
     });
   }
 };
-
 
 // Get all state current affairs
 exports.listStateCurrentAffairs = async (req, res) => {
@@ -692,21 +760,21 @@ exports.listStateCurrentAffairs = async (req, res) => {
     if (date) filter.date = date;
 
     const docs = await StateCurrentAffair.find(filter)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code')
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code")
       .sort({ date: -1 });
 
-    return res.status(200).json({ 
+    return res.status(200).json({
       success: true,
-      data: docs 
+      data: docs,
     });
   } catch (error) {
-    console.error('Error listing state current affairs:', error);
-    return res.status(500).json({ 
+    console.error("Error listing state current affairs:", error);
+    return res.status(500).json({
       success: false,
-      message: 'Server error', 
-      error: error.message 
+      message: "Server error",
+      error: error.message,
     });
   }
 };
@@ -718,29 +786,29 @@ exports.getStateCurrentAffairById = async (req, res) => {
 
     const doc = await StateCurrentAffair.findOne({
       _id: id,
-      isActive: true
+      isActive: true,
     })
-    .populate('categories', 'name slug')
-    .populate('subCategories', 'name slug')
-    .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
-      return res.status(404).json({ 
+      return res.status(404).json({
         success: false,
-        message: 'State current affair not found' 
+        message: "State current affair not found",
       });
     }
 
-    return res.status(200).json({ 
+    return res.status(200).json({
       success: true,
-      data: doc 
+      data: doc,
     });
   } catch (error) {
-    console.error('Error fetching state current affair:', error);
-    return res.status(500).json({ 
+    console.error("Error fetching state current affair:", error);
+    return res.status(500).json({
       success: false,
-      message: 'Server error', 
-      error: error.message 
+      message: "Server error",
+      error: error.message,
     });
   }
 };
@@ -756,14 +824,14 @@ exports.updateStateCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/state/thumbnails'
+      "brainbuzz/current-affairs/state/thumbnails"
     );
     if (thumbnailUrl) updateData.thumbnailUrl = thumbnailUrl;
 
@@ -772,33 +840,32 @@ exports.updateStateCurrentAffair = async (req, res) => {
       { $set: updateData },
       { new: true, runValidators: true }
     )
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!updatedAffair) {
       return res.status(404).json({
         success: false,
-        message: 'State current affair not found',
+        message: "State current affair not found",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: 'State current affair updated successfully',
+      message: "State current affair updated successfully",
       data: updatedAffair,
     });
   } catch (error) {
-    console.error('Error updating state current affair:', error);
+    console.error("Error updating state current affair:", error);
 
     return res.status(500).json({
       success: false,
-      message: 'Failed to update state current affair',
+      message: "Failed to update state current affair",
       error: error.message,
     });
   }
 };
-
 
 // Delete state current affair (soft delete)
 exports.deleteStateCurrentAffair = async (req, res) => {
@@ -812,22 +879,22 @@ exports.deleteStateCurrentAffair = async (req, res) => {
     );
 
     if (!deletedAffair) {
-      return res.status(404).json({ 
+      return res.status(404).json({
         success: false,
-        message: 'State current affair not found' 
+        message: "State current affair not found",
       });
     }
 
-    return res.status(200).json({ 
+    return res.status(200).json({
       success: true,
-      message: 'State current affair deleted successfully' 
+      message: "State current affair deleted successfully",
     });
   } catch (error) {
-    console.error('Error deleting state current affair:', error);
-    return res.status(500).json({ 
+    console.error("Error deleting state current affair:", error);
+    return res.status(500).json({
       success: false,
-      message: 'Server error', 
-      error: error.message 
+      message: "Server error",
+      error: error.message,
     });
   }
 };
@@ -845,14 +912,14 @@ exports.createInternationalCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/international/thumbnails'
+      "brainbuzz/current-affairs/international/thumbnails"
     );
     if (thumbnailUrl) payload.thumbnailUrl = thumbnailUrl;
 
@@ -862,14 +929,14 @@ exports.createInternationalCurrentAffair = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'International current affair created successfully',
+      message: "International current affair created successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error creating international current affair:', error);
+    console.error("Error creating international current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to create international current affair',
+      message: "Failed to create international current affair",
       error: error.message,
     });
   }
@@ -881,9 +948,9 @@ exports.listInternationalCurrentAffairs = async (req, res) => {
     const query = { isActive: true };
 
     const affairs = await InternationalCurrentAffair.find(query)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code')
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code")
       .sort({ createdAt: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit);
@@ -894,14 +961,14 @@ exports.listInternationalCurrentAffairs = async (req, res) => {
       success: true,
       data: affairs,
       totalPages: Math.ceil(count / limit),
-      currentPage: page
+      currentPage: page,
     });
   } catch (error) {
-    console.error('Error listing international current affairs:', error);
+    console.error("Error listing international current affairs:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch international current affairs',
-      error: error.message
+      message: "Failed to fetch international current affairs",
+      error: error.message,
     });
   }
 };
@@ -911,32 +978,32 @@ exports.listInternationalCurrentAffairs = async (req, res) => {
 exports.getInternationalCurrentAffairById = async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     const affair = await InternationalCurrentAffair.findOne({
       _id: id,
-      isActive: true
+      isActive: true,
     })
-    .populate('categories', 'name slug')
-    .populate('subCategories', 'name slug')
-    .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!affair) {
       return res.status(404).json({
         success: false,
-        message: 'International current affair not found'
+        message: "International current affair not found",
       });
     }
 
     return res.json({
       success: true,
-      data: affair
+      data: affair,
     });
   } catch (error) {
-    console.error('Error getting international current affair:', error);
+    console.error("Error getting international current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch international current affair',
-      error: error.message
+      message: "Failed to fetch international current affair",
+      error: error.message,
     });
   }
 };
@@ -952,14 +1019,14 @@ exports.updateInternationalCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/international/thumbnails'
+      "brainbuzz/current-affairs/international/thumbnails"
     );
     if (thumbnailUrl) updates.thumbnailUrl = thumbnailUrl;
 
@@ -968,27 +1035,27 @@ exports.updateInternationalCurrentAffair = async (req, res) => {
       { $set: updates },
       { new: true, runValidators: true }
     )
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
       return res.status(404).json({
         success: false,
-        message: 'International current affair not found',
+        message: "International current affair not found",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: 'International current affair updated successfully',
+      message: "International current affair updated successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error updating international current affair:', error);
+    console.error("Error updating international current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to update international current affair',
+      message: "Failed to update international current affair",
       error: error.message,
     });
   }
@@ -1008,20 +1075,20 @@ exports.deleteInternationalCurrentAffair = async (req, res) => {
     if (!deletedAffair) {
       return res.status(404).json({
         success: false,
-        message: 'International current affair not found'
+        message: "International current affair not found",
       });
     }
 
     return res.json({
       success: true,
-      message: 'International current affair deleted successfully'
+      message: "International current affair deleted successfully",
     });
   } catch (error) {
-    console.error('Error deleting international current affair:', error);
+    console.error("Error deleting international current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to delete international current affair',
-      error: error.message
+      message: "Failed to delete international current affair",
+      error: error.message,
     });
   }
 };
@@ -1038,14 +1105,14 @@ exports.createPoliticsCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/politics/thumbnails'
+      "brainbuzz/current-affairs/politics/thumbnails"
     );
     if (thumbnailUrl) payload.thumbnailUrl = thumbnailUrl;
 
@@ -1055,14 +1122,14 @@ exports.createPoliticsCurrentAffair = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'Politics current affair created successfully',
+      message: "Politics current affair created successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error creating politics current affair:', error);
+    console.error("Error creating politics current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to create politics current affair',
+      message: "Failed to create politics current affair",
       error: error.message,
     });
   }
@@ -1075,9 +1142,9 @@ exports.listPoliticsCurrentAffairs = async (req, res) => {
     const query = { isActive: true };
 
     const affairs = await PoliticsCurrentAffair.find(query)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code')
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code")
       .sort({ createdAt: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit);
@@ -1088,14 +1155,14 @@ exports.listPoliticsCurrentAffairs = async (req, res) => {
       success: true,
       data: affairs,
       totalPages: Math.ceil(count / limit),
-      currentPage: page
+      currentPage: page,
     });
   } catch (error) {
-    console.error('Error listing politics current affairs:', error);
+    console.error("Error listing politics current affairs:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch politics current affairs',
-      error: error.message
+      message: "Failed to fetch politics current affairs",
+      error: error.message,
     });
   }
 };
@@ -1104,32 +1171,32 @@ exports.listPoliticsCurrentAffairs = async (req, res) => {
 exports.getPoliticsCurrentAffairById = async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     const affair = await PoliticsCurrentAffair.findOne({
       _id: id,
-      isActive: true
+      isActive: true,
     })
-    .populate('categories', 'name slug')
-    .populate('subCategories', 'name slug')
-    .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!affair) {
       return res.status(404).json({
         success: false,
-        message: 'Politics current affair not found'
+        message: "Politics current affair not found",
       });
     }
 
     return res.json({
       success: true,
-      data: affair
+      data: affair,
     });
   } catch (error) {
-    console.error('Error getting politics current affair:', error);
+    console.error("Error getting politics current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch politics current affair',
-      error: error.message
+      message: "Failed to fetch politics current affair",
+      error: error.message,
     });
   }
 };
@@ -1145,14 +1212,14 @@ exports.updatePoliticsCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/politics/thumbnails'
+      "brainbuzz/current-affairs/politics/thumbnails"
     );
     if (thumbnailUrl) updates.thumbnailUrl = thumbnailUrl;
 
@@ -1161,27 +1228,27 @@ exports.updatePoliticsCurrentAffair = async (req, res) => {
       { $set: updates },
       { new: true, runValidators: true }
     )
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
       return res.status(404).json({
         success: false,
-        message: 'Politics current affair not found',
+        message: "Politics current affair not found",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: 'Politics current affair updated successfully',
+      message: "Politics current affair updated successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error updating politics current affair:', error);
+    console.error("Error updating politics current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to update politics current affair',
+      message: "Failed to update politics current affair",
       error: error.message,
     });
   }
@@ -1201,20 +1268,20 @@ exports.deletePoliticsCurrentAffair = async (req, res) => {
     if (!deletedAffair) {
       return res.status(404).json({
         success: false,
-        message: 'Politics current affair not found'
+        message: "Politics current affair not found",
       });
     }
 
     return res.json({
       success: true,
-      message: 'Politics current affair deleted successfully'
+      message: "Politics current affair deleted successfully",
     });
   } catch (error) {
-    console.error('Error deleting politics current affair:', error);
+    console.error("Error deleting politics current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to delete politics current affair',
-      error: error.message
+      message: "Failed to delete politics current affair",
+      error: error.message,
     });
   }
 };
@@ -1231,14 +1298,14 @@ exports.createLocalCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/local/thumbnails'
+      "brainbuzz/current-affairs/local/thumbnails"
     );
     if (thumbnailUrl) payload.thumbnailUrl = thumbnailUrl;
 
@@ -1248,14 +1315,14 @@ exports.createLocalCurrentAffair = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'Local current affair created successfully',
+      message: "Local current affair created successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error creating local current affair:', error);
+    console.error("Error creating local current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to create local current affair',
+      message: "Failed to create local current affair",
       error: error.message,
     });
   }
@@ -1268,9 +1335,9 @@ exports.listLocalCurrentAffairs = async (req, res) => {
     const query = { isActive: true };
 
     const affairs = await LocalCurrentAffair.find(query)
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code')
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code")
       .sort({ createdAt: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit);
@@ -1281,14 +1348,14 @@ exports.listLocalCurrentAffairs = async (req, res) => {
       success: true,
       data: affairs,
       totalPages: Math.ceil(count / limit),
-      currentPage: page
+      currentPage: page,
     });
   } catch (error) {
-    console.error('Error listing local current affairs:', error);
+    console.error("Error listing local current affairs:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch local current affairs',
-      error: error.message
+      message: "Failed to fetch local current affairs",
+      error: error.message,
     });
   }
 };
@@ -1297,32 +1364,32 @@ exports.listLocalCurrentAffairs = async (req, res) => {
 exports.getLocalCurrentAffairById = async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     const affair = await LocalCurrentAffair.findOne({
       _id: id,
-      isActive: true
+      isActive: true,
     })
-    .populate('categories', 'name slug')
-    .populate('subCategories', 'name slug')
-    .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!affair) {
       return res.status(404).json({
         success: false,
-        message: 'Local current affair not found'
+        message: "Local current affair not found",
       });
     }
 
     return res.json({
       success: true,
-      data: affair
+      data: affair,
     });
   } catch (error) {
-    console.error('Error getting local current affair:', error);
+    console.error("Error getting local current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch local current affair',
-      error: error.message
+      message: "Failed to fetch local current affair",
+      error: error.message,
     });
   }
 };
@@ -1338,14 +1405,14 @@ exports.updateLocalCurrentAffair = async (req, res) => {
     } catch (e) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid JSON in affair field',
+        message: "Invalid JSON in affair field",
         error: e.message,
       });
     }
 
     const thumbnailUrl = await handleThumbnailUpload(
       req,
-      'brainbuzz/current-affairs/local/thumbnails'
+      "brainbuzz/current-affairs/local/thumbnails"
     );
     if (thumbnailUrl) updates.thumbnailUrl = thumbnailUrl;
 
@@ -1354,27 +1421,27 @@ exports.updateLocalCurrentAffair = async (req, res) => {
       { $set: updates },
       { new: true, runValidators: true }
     )
-      .populate('categories', 'name slug')
-      .populate('subCategories', 'name slug')
-      .populate('languages', 'name code');
+      .populate("categories", "name slug")
+      .populate("subCategories", "name slug")
+      .populate("languages", "name code");
 
     if (!doc) {
       return res.status(404).json({
         success: false,
-        message: 'Local current affair not found',
+        message: "Local current affair not found",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: 'Local current affair updated successfully',
+      message: "Local current affair updated successfully",
       data: doc,
     });
   } catch (error) {
-    console.error('Error updating local current affair:', error);
+    console.error("Error updating local current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to update local current affair',
+      message: "Failed to update local current affair",
       error: error.message,
     });
   }
@@ -1394,20 +1461,20 @@ exports.deleteLocalCurrentAffair = async (req, res) => {
     if (!deletedAffair) {
       return res.status(404).json({
         success: false,
-        message: 'Local current affair not found'
+        message: "Local current affair not found",
       });
     }
 
     return res.json({
       success: true,
-      message: 'Local current affair deleted successfully'
+      message: "Local current affair deleted successfully",
     });
   } catch (error) {
-    console.error('Error deleting local current affair:', error);
+    console.error("Error deleting local current affair:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to delete local current affair',
-      error: error.message
+      message: "Failed to delete local current affair",
+      error: error.message,
     });
   }
 };
@@ -1418,23 +1485,25 @@ exports.deleteLocalCurrentAffair = async (req, res) => {
 exports.getCategoriesWithCurrentAffairs = async (req, res) => {
   try {
     // Get unique category IDs from all current affairs
-    const categoryIds = await CurrentAffair.distinct('categories', { isActive: true });
-    
+    const categoryIds = await CurrentAffair.distinct("categories", {
+      isActive: true,
+    });
+
     const categories = await Category.find({
       _id: { $in: categoryIds },
-      isActive: true
-    }).select('name slug thumbnailUrl');
+      isActive: true,
+    }).select("name slug thumbnailUrl");
 
     return res.status(200).json({
       success: true,
-      data: categories
+      data: categories,
     });
   } catch (error) {
-    console.error('Error fetching categories with current affairs:', error);
+    console.error("Error fetching categories with current affairs:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch categories',
-      error: error.message
+      message: "Failed to fetch categories",
+      error: error.message,
     });
   }
 };
@@ -1447,41 +1516,41 @@ exports.getSubCategoriesAndLanguagesByCategory = async (req, res) => {
     // Get unique subcategory and language IDs for this category
     const currentAffairsInCategory = await CurrentAffair.find({
       categories: categoryId,
-      isActive: true
-    }).select('subCategories languages');
+      isActive: true,
+    }).select("subCategories languages");
 
     const subCategoryIds = new Set();
     const languageIds = new Set();
 
-    currentAffairsInCategory.forEach(affair => {
-      affair.subCategories.forEach(id => subCategoryIds.add(id.toString()));
-      affair.languages.forEach(id => languageIds.add(id.toString()));
+    currentAffairsInCategory.forEach((affair) => {
+      affair.subCategories.forEach((id) => subCategoryIds.add(id.toString()));
+      affair.languages.forEach((id) => languageIds.add(id.toString()));
     });
 
     const [subCategories, languages] = await Promise.all([
       SubCategory.find({
         _id: { $in: Array.from(subCategoryIds) },
-        isActive: true
-      }).select('name slug thumbnailUrl category'),
+        isActive: true,
+      }).select("name slug thumbnailUrl category"),
       Language.find({
         _id: { $in: Array.from(languageIds) },
-        isActive: true
-      }).select('name code')
+        isActive: true,
+      }).select("name code"),
     ]);
 
     return res.status(200).json({
       success: true,
       data: {
         subCategories,
-        languages
-      }
+        languages,
+      },
     });
   } catch (error) {
-    console.error('Error fetching subcategories and languages:', error);
+    console.error("Error fetching subcategories and languages:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch subcategories and languages',
-      error: error.message
+      message: "Failed to fetch subcategories and languages",
+      error: error.message,
     });
   }
 };
@@ -1492,12 +1561,15 @@ exports.getSubCategoriesByCategory = async (req, res) => {
     const { categoryId } = req.params;
 
     // Get English language ID (default)
-    const englishLanguage = await Language.findOne({ code: 'en' }).select('_id');
-    
+    const englishLanguage = await Language.findOne({ code: "en" }).select(
+      "_id"
+    );
+
     if (!englishLanguage) {
       return res.status(404).json({
         success: false,
-        message: 'English language not found. Please create a language with code "en"'
+        message:
+          'English language not found. Please create a language with code "en"',
       });
     }
 
@@ -1505,30 +1577,30 @@ exports.getSubCategoriesByCategory = async (req, res) => {
     const currentAffairsInCategoryAndLanguage = await CurrentAffair.find({
       categories: categoryId,
       languages: englishLanguage._id,
-      isActive: true
-    }).select('subCategories');
+      isActive: true,
+    }).select("subCategories");
 
     const subCategoryIds = new Set();
-    currentAffairsInCategoryAndLanguage.forEach(affair => {
-      affair.subCategories.forEach(id => subCategoryIds.add(id.toString()));
+    currentAffairsInCategoryAndLanguage.forEach((affair) => {
+      affair.subCategories.forEach((id) => subCategoryIds.add(id.toString()));
     });
 
     const subCategories = await SubCategory.find({
       _id: { $in: Array.from(subCategoryIds) },
-      isActive: true
-    }).select('name slug thumbnailUrl category');
+      isActive: true,
+    }).select("name slug thumbnailUrl category");
 
     return res.status(200).json({
       success: true,
       data: subCategories,
-      defaultLanguage: 'en'
+      defaultLanguage: "en",
     });
   } catch (error) {
-    console.error('Error fetching subcategories:', error);
+    console.error("Error fetching subcategories:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch subcategories',
-      error: error.message
+      message: "Failed to fetch subcategories",
+      error: error.message,
     });
   }
 };
@@ -1542,17 +1614,17 @@ exports.getSubCategoriesByLanguage = async (req, res) => {
     if (!lang) {
       return res.status(400).json({
         success: false,
-        message: 'Language code is required (e.g., lang=en, lang=te, lang=hi)'
+        message: "Language code is required (e.g., lang=en, lang=te, lang=hi)",
       });
     }
 
     // Find language by code
-    const language = await Language.findOne({ code: lang }).select('_id');
-    
+    const language = await Language.findOne({ code: lang }).select("_id");
+
     if (!language) {
       return res.status(404).json({
         success: false,
-        message: `Language with code "${lang}" not found`
+        message: `Language with code "${lang}" not found`,
       });
     }
 
@@ -1560,30 +1632,30 @@ exports.getSubCategoriesByLanguage = async (req, res) => {
     const currentAffairsInCategoryAndLanguage = await CurrentAffair.find({
       categories: categoryId,
       languages: language._id,
-      isActive: true
-    }).select('subCategories');
+      isActive: true,
+    }).select("subCategories");
 
     const subCategoryIds = new Set();
-    currentAffairsInCategoryAndLanguage.forEach(affair => {
-      affair.subCategories.forEach(id => subCategoryIds.add(id.toString()));
+    currentAffairsInCategoryAndLanguage.forEach((affair) => {
+      affair.subCategories.forEach((id) => subCategoryIds.add(id.toString()));
     });
 
     const subCategories = await SubCategory.find({
       _id: { $in: Array.from(subCategoryIds) },
-      isActive: true
-    }).select('name slug thumbnailUrl category');
+      isActive: true,
+    }).select("name slug thumbnailUrl category");
 
     return res.status(200).json({
       success: true,
       data: subCategories,
-      language: lang
+      language: lang,
     });
   } catch (error) {
-    console.error('Error fetching subcategories by language:', error);
+    console.error("Error fetching subcategories by language:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch subcategories',
-      error: error.message
+      message: "Failed to fetch subcategories",
+      error: error.message,
     });
   }
 };
@@ -1591,21 +1663,28 @@ exports.getSubCategoriesByLanguage = async (req, res) => {
 // Step 3: Get current affairs with advanced filters
 exports.getFilteredCurrentAffairs = async (req, res) => {
   try {
-    const { categoryId, subCategoryId, lang, affairType, page = 1, limit = 20 } = req.query;
+    const {
+      categoryId,
+      subCategoryId,
+      lang,
+      affairType,
+      page = 1,
+      limit = 20,
+    } = req.query;
 
     const filter = { isActive: true };
 
     if (categoryId) filter.categories = categoryId;
     if (subCategoryId) filter.subCategories = subCategoryId;
     if (affairType) filter.affairType = affairType;
-    
+
     // If language code is provided, convert to language ID
     if (lang) {
-      const language = await Language.findOne({ code: lang }).select('_id');
+      const language = await Language.findOne({ code: lang }).select("_id");
       if (!language) {
         return res.status(404).json({
           success: false,
-          message: `Language with code "${lang}" not found`
+          message: `Language with code "${lang}" not found`,
         });
       }
       filter.languages = language._id;
@@ -1615,13 +1694,13 @@ exports.getFilteredCurrentAffairs = async (req, res) => {
 
     const [affairs, total] = await Promise.all([
       CurrentAffair.find(filter)
-        .populate('categories', 'name slug')
-        .populate('subCategories', 'name slug')
-        .populate('languages', 'name code')
+        .populate("categories", "name slug")
+        .populate("subCategories", "name slug")
+        .populate("languages", "name code")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(parseInt(limit)),
-      CurrentAffair.countDocuments(filter)
+      CurrentAffair.countDocuments(filter),
     ]);
 
     return res.status(200).json({
@@ -1631,15 +1710,15 @@ exports.getFilteredCurrentAffairs = async (req, res) => {
         total,
         page: parseInt(page),
         limit: parseInt(limit),
-        totalPages: Math.ceil(total / limit)
-      }
+        totalPages: Math.ceil(total / limit),
+      },
     });
   } catch (error) {
-    console.error('Error fetching filtered current affairs:', error);
+    console.error("Error fetching filtered current affairs:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch current affairs',
-      error: error.message
+      message: "Failed to fetch current affairs",
+      error: error.message,
     });
   }
 };
@@ -1648,49 +1727,55 @@ exports.getFilteredCurrentAffairs = async (req, res) => {
 exports.getAvailableAffairTypes = async (req, res) => {
   try {
     const { categoryId, subCategoryId, lang } = req.query;
-    
+
     const filter = { isActive: true };
     if (categoryId) filter.categories = categoryId;
     if (subCategoryId) filter.subCategories = subCategoryId;
-    
+
     // If language code is provided, convert to language ID
     if (lang) {
-      const language = await Language.findOne({ code: lang }).select('_id');
+      const language = await Language.findOne({ code: lang }).select("_id");
       if (!language) {
         return res.status(404).json({
           success: false,
-          message: `Language with code "${lang}" not found`
+          message: `Language with code "${lang}" not found`,
         });
       }
       filter.languages = language._id;
     }
 
-    const affairTypes = await CurrentAffair.distinct('affairType', filter);
+    const affairTypes = await CurrentAffair.distinct("affairType", filter);
 
     const typeMapping = {
-      'LatestCurrentAffair': { name: 'Latest', value: 'LatestCurrentAffair' },
-      'MonthlyCurrentAffair': { name: 'Monthly', value: 'MonthlyCurrentAffair' },
-      'SportsCurrentAffair': { name: 'Sports', value: 'SportsCurrentAffair' },
-      'StateCurrentAffair': { name: 'State', value: 'StateCurrentAffair' },
-      'InternationalCurrentAffair': { name: 'International', value: 'InternationalCurrentAffair' },
-      'PoliticsCurrentAffair': { name: 'Politics', value: 'PoliticsCurrentAffair' },
-      'LocalCurrentAffair': { name: 'Local', value: 'LocalCurrentAffair' }
+      LatestCurrentAffair: { name: "Latest", value: "LatestCurrentAffair" },
+      MonthlyCurrentAffair: { name: "Monthly", value: "MonthlyCurrentAffair" },
+      SportsCurrentAffair: { name: "Sports", value: "SportsCurrentAffair" },
+      StateCurrentAffair: { name: "State", value: "StateCurrentAffair" },
+      InternationalCurrentAffair: {
+        name: "International",
+        value: "InternationalCurrentAffair",
+      },
+      PoliticsCurrentAffair: {
+        name: "Politics",
+        value: "PoliticsCurrentAffair",
+      },
+      LocalCurrentAffair: { name: "Local", value: "LocalCurrentAffair" },
     };
 
     const availableTypes = affairTypes
-      .filter(type => typeMapping[type])
-      .map(type => typeMapping[type]);
+      .filter((type) => typeMapping[type])
+      .map((type) => typeMapping[type]);
 
     return res.status(200).json({
       success: true,
-      data: availableTypes
+      data: availableTypes,
     });
   } catch (error) {
-    console.error('Error fetching affair types:', error);
+    console.error("Error fetching affair types:", error);
     return res.status(500).json({
       success: false,
-      message: 'Failed to fetch affair types',
-      error: error.message
+      message: "Failed to fetch affair types",
+      error: error.message,
     });
   }
 };

@@ -1,10 +1,10 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 const subCategorySchema = new mongoose.Schema(
   {
     category: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Category',
+      ref: "Category",
       required: true,
     },
     name: {
@@ -14,7 +14,6 @@ const subCategorySchema = new mongoose.Schema(
     },
     slug: {
       type: String,
-      required: true,
       trim: true,
     },
     description: {
@@ -24,6 +23,21 @@ const subCategorySchema = new mongoose.Schema(
     thumbnailUrl: {
       type: String,
       trim: true,
+    },
+    // --- NEW: Section for Subcategory ---
+    section: {
+      type: String,
+      enum: [
+        "ALL",
+        "ONLINE_COURSE",
+        "DAILY_QUIZ",
+        "CURRENT_AFFAIRS",
+        "PUBLICATION",
+        "TEST_SERIES",
+        "E_BOOK",
+        "LIVE_CLASS",
+      ],
+      default: "ALL",
     },
     isActive: {
       type: Boolean,
@@ -35,6 +49,7 @@ const subCategorySchema = new mongoose.Schema(
   }
 );
 
+// Compound index to ensure unique names within a category
 subCategorySchema.index({ category: 1, name: 1 }, { unique: true });
 
-module.exports = mongoose.model('SubCategory', subCategorySchema);
+module.exports = mongoose.model("SubCategory", subCategorySchema);

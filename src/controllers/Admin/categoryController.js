@@ -1,49 +1,51 @@
-const Category = require('../../models/Course/Category');
-const cloudinary = require('../../config/cloudinary');
+const Category = require("../../models/Course/Category");
+const cloudinary = require("../../config/cloudinary");
 
 const slugify = (text) =>
   text
     .toString()
     .trim()
     .toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9-]/g, '')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
 
 const uploadToCloudinary = (fileBuffer, folder) => {
   return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream({ folder }, (error, result) => {
-      if (error) {
-        return reject(error);
+    const stream = cloudinary.uploader.upload_stream(
+      { folder },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
       }
-      resolve(result);
-    });
-
+    );
     stream.end(fileBuffer);
   });
 };
 
 exports.createCategory = async (req, res) => {
   try {
-    const { name, description, isActive } = req.body;
+    const { name, description, isActive, section } = req.body;
+    const targetSection = section || "ALL"; // Default to ALL if missing
 
-    if (!name) {
-      return res.status(400).json({ message: 'Name is required' });
-    }
+    if (!name) return res.status(400).json({ message: "Name is required" });
 
     const slug = slugify(name);
 
-    const existing = await Category.findOne({ slug });
+    // --- UPDATED CHECK: Check for duplicate ONLY in the same section ---
+    const existing = await Category.findOne({ slug, section: targetSection });
     if (existing) {
-      return res.status(400).json({ message: 'Category with this name already exists' });
+      return res.status(400).json({
+        message: `Category '${name}' already exists in ${targetSection} section.`,
+      });
     }
 
     let thumbnailUrl;
     if (req.file && req.file.buffer) {
       const uploadResult = await uploadToCloudinary(
         req.file.buffer,
-        'brainbuzz/categories/thumbnails'
+        "brainbuzz/categories/thumbnails"
       );
       thumbnailUrl = uploadResult.secure_url;
     }
@@ -52,58 +54,95 @@ exports.createCategory = async (req, res) => {
       name,
       slug,
       description,
-      isActive,
+      isActive: isActive === "true" || isActive === true,
       thumbnailUrl,
+      section: targetSection,
     });
 
-    return res.status(201).json({
-      message: 'Category created successfully',
-      data: category,
-    });
+    return res
+      .status(201)
+      .json({ message: "Category created", data: category });
   } catch (error) {
-    console.error('Error creating category:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    // Handle Mongoose duplicate key error specifically
+    if (error.code === 11000) {
+      return res
+        .status(400)
+        .json({ message: "Category already exists in this section." });
+    }
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
 exports.getCategories = async (req, res) => {
   try {
-    const categories = await Category.find();
+    const { section, isActive } = req.query;
+    let filter = {};
+
+    if (section) {
+      // Get categories for THIS section OR Global ones
+      filter.$or = [{ section: section }, { section: "ALL" }];
+    }
+
+    if (isActive !== undefined) {
+      filter.isActive = isActive === "true";
+    }
+
+    const categories = await Category.find(filter);
     return res.status(200).json({ data: categories });
   } catch (error) {
-    console.error('Error fetching categories:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
 exports.getCategoryById = async (req, res) => {
   try {
-    const { id } = req.params;
-
-    const category = await Category.findById(id);
-    if (!category) {
-      return res.status(404).json({ message: 'Category not found' });
-    }
-
+    const category = await Category.findById(req.params.id);
+    if (!category)
+      return res.status(404).json({ message: "Category not found" });
     return res.status(200).json({ data: category });
   } catch (error) {
-    console.error('Error fetching category:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
 exports.updateCategory = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, description, isActive } = req.body;
+    const { name, description, isActive, section } = req.body;
+    const updates = {};
 
-    const updates = { description, isActive };
+    // Retrieve current category to know the section if not provided
+    const currentCategory = await Category.findById(id);
+    if (!currentCategory)
+      return res.status(404).json({ message: "Category not found" });
+
+    const targetSection = section || currentCategory.section;
+
+    if (description !== undefined) updates.description = description;
+    if (isActive !== undefined)
+      updates.isActive = isActive === "true" || isActive === true;
+    if (section) updates.section = section;
 
     if (name) {
       const slug = slugify(name);
-      const existing = await Category.findOne({ slug, _id: { $ne: id } });
+
+      // --- UPDATED CHECK: Check duplicate in target section excluding self ---
+      const existing = await Category.findOne({
+        slug,
+        section: targetSection,
+        _id: { $ne: id },
+      });
+
       if (existing) {
-        return res.status(400).json({ message: 'Category with this name already exists' });
+        return res.status(400).json({
+          message: `Category '${name}' already exists in ${targetSection}.`,
+        });
       }
       updates.name = name;
       updates.slug = slug;
@@ -112,7 +151,7 @@ exports.updateCategory = async (req, res) => {
     if (req.file && req.file.buffer) {
       const uploadResult = await uploadToCloudinary(
         req.file.buffer,
-        'brainbuzz/categories/thumbnails'
+        "brainbuzz/categories/thumbnails"
       );
       updates.thumbnailUrl = uploadResult.secure_url;
     }
@@ -121,33 +160,53 @@ exports.updateCategory = async (req, res) => {
       new: true,
       runValidators: true,
     });
-
-    if (!category) {
-      return res.status(404).json({ message: 'Category not found' });
-    }
-
-    return res.status(200).json({
-      message: 'Category updated successfully',
-      data: category,
-    });
+    return res
+      .status(200)
+      .json({ message: "Category updated", data: category });
   } catch (error) {
-    console.error('Error updating category:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    if (error.code === 11000) {
+      return res
+        .status(400)
+        .json({ message: "Category name already taken in this section." });
+    }
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
 
 exports.deleteCategory = async (req, res) => {
   try {
-    const { id } = req.params;
-
-    const category = await Category.findByIdAndDelete(id);
-    if (!category) {
-      return res.status(404).json({ message: 'Category not found' });
-    }
-
-    return res.status(200).json({ message: 'Category deleted successfully' });
+    const category = await Category.findByIdAndDelete(req.params.id);
+    if (!category)
+      return res.status(404).json({ message: "Category not found" });
+    return res.status(200).json({ message: "Category deleted" });
   } catch (error) {
-    console.error('Error deleting category:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
+  }
+};
+
+exports.bulkDeleteCategories = async (req, res) => {
+  try {
+    let { ids } = req.body;
+    if (typeof ids === "string") {
+      try {
+        ids = JSON.parse(ids);
+      } catch (e) {
+        ids = [ids];
+      }
+    }
+    if (!ids || !ids.length)
+      return res.status(400).json({ message: "No IDs provided" });
+    const result = await Category.deleteMany({ _id: { $in: ids } });
+    return res
+      .status(200)
+      .json({ message: "Categories deleted", count: result.deletedCount });
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
   }
 };
